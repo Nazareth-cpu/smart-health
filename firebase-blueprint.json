@@ -1,0 +1,108 @@
+{
+  "entities": {
+    "User": {
+      "title": "User",
+      "description": "User profile with role details",
+      "type": "object",
+      "properties": {
+        "fullName": {
+          "type": "string"
+        },
+        "email": {
+          "type": "string"
+        },
+        "role": {
+          "type": "string",
+          "enum": ["Admin", "PHC User"]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["fullName", "email", "role"]
+    },
+    "HealthCentre": {
+      "title": "HealthCentre",
+      "description": "A community or regional health facility",
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "type": {
+          "type": "string"
+        },
+        "description": {
+          "type": "string"
+        },
+        "address": {
+          "type": "string"
+        },
+        "phone": {
+          "type": "string"
+        },
+        "email": {
+          "type": "string"
+        },
+        "website": {
+          "type": "string"
+        },
+        "rating": {
+          "type": "number"
+        },
+        "services": {
+          "type": "array"
+        },
+        "status": {
+          "type": "string",
+          "enum": ["Active", "Inactive", "Emergency Only"]
+        },
+        "latitude": {
+          "type": "number"
+        },
+        "longitude": {
+          "type": "number"
+        },
+        "paracetamol_stock": {
+          "type": "number"
+        },
+        "available_beds": {
+          "type": "number"
+        },
+        "doctor_present": {
+          "type": "boolean"
+        },
+        "daily_footfall": {
+          "type": "number"
+        },
+        "vaccine_vials": {
+          "type": "number"
+        },
+        "anti_venom": {
+          "type": "number"
+        },
+        "remarks": {
+          "type": "string"
+        },
+        "staff_attendance": {
+          "type": "string"
+        },
+        "createdAt": {
+          "type": "string"
+        }
+      },
+      "required": ["name", "type", "address"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": "User",
+      "description": "Collection of user role documents"
+    },
+    "/health_centres/{centerId}": {
+      "schema": "HealthCentre",
+      "description": "Collection of primary and secondary health facility documents"
+    }
+  }
+}

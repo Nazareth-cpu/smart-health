@@ -1,0 +1,135 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    
+    // Global safety net - default deny
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Global helpers
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function getUserData(uid) {
+      return get(/databases/$(database)/documents/users/$(uid)).data;
+    }
+
+    function getUserRole(uid) {
+      return getUserData(uid).role;
+    }
+
+    function isAdmin(uid) {
+      return exists(/databases/$(database)/documents/users/$(uid)) && getUserRole(uid) == 'Admin';
+    }
+
+    // Helper to get request data
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    // USERS COLLECTION
+    match /users/{userId} {
+      // Allow user to read their own profile, or an Admin to read any profile
+      allow get: if isSignedIn() && (request.auth.uid == userId || isAdmin(request.auth.uid));
+      
+      // Allow list only to Admin
+      allow list: if isSignedIn() && isAdmin(request.auth.uid);
+
+      // Validate user structure
+      function isValidUser(data) {
+        return data.keys().hasAll(['fullName', 'email', 'role', 'createdAt'])
+          && data.keys().size() == 4
+          && data.fullName is string && data.fullName.size() >= 2 && data.fullName.size() <= 100
+          && data.email is string && data.email.size() >= 5 && data.email.size() <= 100
+          && data.role is string && (data.role == 'Admin' || data.role == 'PHC User')
+          && data.createdAt is string && data.createdAt.size() <= 50;
+      }
+
+      // During creation, users can register. To prevent privilege escalation,
+      // let's allow them to set their own role, but once set or if they want to update it,
+      // only Admins can change role fields.
+      allow create: if isSignedIn() 
+        && request.auth.uid == userId
+        && isValidUser(incoming())
+        && incoming().email == request.auth.token.email;
+
+      allow update: if isSignedIn()
+        && (
+          // Admin can change anything as long as the data is valid
+          (isAdmin(request.auth.uid) && isValidUser(incoming())) ||
+          // User can change their own name, but not their role
+          (request.auth.uid == userId 
+           && isValidUser(incoming())
+           && incoming().role == existing().role
+           && incoming().email == existing().email
+           && incoming().createdAt == existing().createdAt
+           && incoming().diff(existing()).affectedKeys().hasOnly(['fullName']))
+        );
+
+      allow delete: if isSignedIn() && isAdmin(request.auth.uid);
+    }
+
+    // HEALTH CENTRES COLLECTION
+    match /health_centres/{centerId} {
+      // Publicly/authenticated readable
+      allow read: if isSignedIn();
+
+      // Validate HealthCentre structure
+      function isValidHealthCentre(data) {
+        return data.keys().hasAll(['name', 'type', 'address'])
+          && data.name is string && data.name.size() > 0 && data.name.size() <= 200
+          && data.type is string && data.type.size() > 0 && data.type.size() <= 100
+          && data.address is string && data.address.size() > 0 && data.address.size() <= 500
+          && (!data.keys().contains('description') || (data.description is string && data.description.size() <= 2000))
+          && (!data.keys().contains('phone') || (data.phone is string && data.phone.size() <= 50))
+          && (!data.keys().contains('email') || (data.email is string && data.email.size() <= 100))
+          && (!data.keys().contains('website') || (data.website is string && data.website.size() <= 200))
+          && (!data.keys().contains('rating') || (data.rating is number))
+          && (!data.keys().contains('services') || (data.services is list))
+          && (!data.keys().contains('operatingHours') || (data.operatingHours is map))
+          && (!data.keys().contains('status') || (data.status is string && (data.status == 'Active' || data.status == 'Inactive' || data.status == 'Emergency Only')))
+          && (!data.keys().contains('latitude') || (data.latitude is number))
+          && (!data.keys().contains('longitude') || (data.longitude is number))
+          && (!data.keys().contains('paracetamol_stock') || (data.paracetamol_stock is number))
+          && (!data.keys().contains('available_beds') || (data.available_beds is number))
+          && (!data.keys().contains('doctor_present') || (data.doctor_present is bool))
+          && (!data.keys().contains('daily_footfall') || (data.daily_footfall is number))
+          && (!data.keys().contains('vaccine_vials') || (data.vaccine_vials is number))
+          && (!data.keys().contains('anti_venom') || (data.anti_venom is number))
+          && (!data.keys().contains('remarks') || (data.remarks is string && data.remarks.size() <= 2000))
+          && (!data.keys().contains('staff_attendance') || (data.staff_attendance is string && data.staff_attendance.size() <= 50))
+          && (!data.keys().contains('createdAt') || (data.createdAt is string));
+      }
+
+      // Create only by Admin
+      allow create: if isSignedIn() && isAdmin(request.auth.uid) && isValidHealthCentre(incoming());
+
+      // Update by Admin or PHC User (PHC User can update specific operational metrics)
+      allow update: if isSignedIn()
+        && isValidHealthCentre(incoming())
+        && (
+          // Admin can update anything
+          isAdmin(request.auth.uid) ||
+          // PHC User can only update reporting metrics
+          (getUserRole(request.auth.uid) == 'PHC User'
+           && incoming().diff(existing()).affectedKeys().hasOnly([
+                'paracetamol_stock', 'available_beds', 'doctor_present', 'daily_footfall',
+                'vaccine_vials', 'anti_venom', 'remarks', 'staff_attendance', 'updatedAt'
+              ]))
+        );
+
+      // Delete only by Admin
+      allow delete: if isSignedIn() && isAdmin(request.auth.uid);
+    }
+  }
+}

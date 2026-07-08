@@ -1,0 +1,6 @@
+{
+  "name": "Health Center Directory",
+  "description": "A real-time Smart Health facility dashboard with paracetamol stock tracking, bed capacities, on-duty physician status, and patient footfall statistics synced to Firestore.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
